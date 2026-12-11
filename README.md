@@ -63,14 +63,14 @@ It works the same with `app.py`; the steps appear in the terminal.
 
 This submits your answers to the course leaderboard.
 
-1. Push this code to a public Hugging Face Space. The submission links to it.
+1. Push your latest code to https://github.com/ayonious/gaia-agent and keep it public. The submission links to it.
 2. Log in once with a token from https://huggingface.co/settings/tokens:
    ```sh
    hf auth login
    ```
-3. Start the app, naming that Space:
+3. Start the app:
    ```sh
-   env SPACE_ID=<username>/<space> python app.py
+   python app.py
    ```
 4. Open http://127.0.0.1:7860, log in, and click **Run Evaluation & Submit All Answers**.
 
