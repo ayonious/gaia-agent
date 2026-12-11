@@ -1,7 +1,9 @@
 """Your agent. app.py creates one BasicAgent and calls it once per question."""
 import asyncio
+import json
 import os
 import re
+from datetime import datetime
 from pathlib import Path
 
 from llama_index.core.agent.workflow import AgentOutput, AgentWorkflow, ToolCall, ToolCallResult
@@ -10,6 +12,7 @@ from llama_index.llms.ollama import Ollama
 
 from tools import TOOLS, rules
 from tools.answer_parser import parse_answer
+from tools.question_parser import parse_question
 from tools.read_file import attach
 from tools.split_search import split
 from tools.web_search import reset_searches
@@ -18,6 +21,7 @@ PROMPT = """Pick tools like this:
 - An attached file: call read_file with its name before anything else.
 - Anything that can be worked out (math, logic, sorting, filtering, counting, text puzzles, tables): never search for the answer. Work it out with apply_rule. If you do not know the rule, search for the rule only, then apply it to the data from the question.
 - A game, sport or system with its own rules: never guess the rules. Call find_rules, then apply_found_rules with the whole situation.
+- A YouTube link: call youtube with the link, it returns the title, the speech and descriptions of some pictures.
 - A question that needs several facts: use split_search.
 - A single fact: use web_search.
 Reply with only the answer, no explanation."""
@@ -47,16 +51,30 @@ def load_questions(markdown: str) -> list[tuple[str, str]]:
         questions.append((re.search(r"~~~text\n(.*?)\n~~~", section, re.S)[1], file[1] if file else ""))
     return questions
 
-DEBUG = os.getenv("AGENT_DEBUG") == "1"  # print the plan, every tool call and what it returned
+DEBUG = os.getenv("AGENT_DEBUG") == "1"  # print the plan, every tool call and what it returned, and save it to LOG
+LOG = Path(__file__).parent / "logs" / f"debug-{datetime.now():%Y%m%d-%H%M%S}.jsonl"  # one file per run
+current = ""  # the question being answered, as asked
+
+
+def debug(kind: str, line: str | None = None, **fields):
+    """When debugging: prints a line, and adds one JSON object (time, question, kind, fields) to the log file."""
+    if not DEBUG:
+        return
+    if line:
+        print(f"[debug] {line}")
+    LOG.parent.mkdir(exist_ok=True)
+    entry = {"time": datetime.now().isoformat(timespec="seconds"), "question": current, "kind": kind, **fields}
+    with LOG.open("a") as file:
+        file.write(json.dumps(entry, ensure_ascii=False, default=str) + "\n")
 
 
 def trace(event):
     if isinstance(event, ToolCallResult):
-        print(f"[debug] result of {event.tool_name}:\n{event.tool_output}")
+        debug("tool_result", f"result of {event.tool_name}:\n{event.tool_output}", tool=event.tool_name, output=str(event.tool_output))
     elif isinstance(event, ToolCall):
-        print(f"[debug] call {event.tool_name}({event.tool_kwargs})")
+        debug("tool_call", f"call {event.tool_name}({event.tool_kwargs})", tool=event.tool_name, arguments=event.tool_kwargs)
     elif isinstance(event, AgentOutput) and event.response.content:
-        print(f"[debug] model: {event.response.content}")
+        debug("model", f"model: {event.response.content}", text=event.response.content)
 
 
 class BasicAgent:
@@ -67,12 +85,15 @@ class BasicAgent:
         self.loop = asyncio.new_event_loop()
 
     def __call__(self, question: str) -> str:
+        global current
+        asked = current = question
+        question = parse_question(asked)  # first step, by code: backwards text turned around, other languages translated
+        debug("question_parser", f"question parser: {asked!r} -> {question!r}" if question != asked else None, parsed=question)
         reset_searches()
         rules.memory.clear()
-        # the planner only plans web searches, so a question about a file goes straight to the tools
-        steps = [] if "(Attached file:" in question else split(f"{PLAN}{question}\nSteps:\n")
-        if DEBUG:
-            print(f"[debug] plan: {steps or 'no steps, ask directly'}")
+        # the planner only plans web searches, so a question about a file or a video goes straight to the tools
+        steps = [] if "(Attached file:" in question or "youtube.com/" in question or "youtu.be/" in question else split(f"{PLAN}{question}\nSteps:\n")
+        debug("plan", f"plan: {steps or 'no steps, ask directly'}", steps=steps)
         prompts = [question]
         if len(steps) > 1:
             prompts = [f"Overall question: {question}\nFor now do only this step and reply with what you found: {step}" for step in steps]
@@ -82,8 +103,7 @@ class BasicAgent:
 
         async def ask():
             for prompt in prompts:
-                if DEBUG:
-                    print(f"[debug] prompt:\n{prompt}")
+                debug("prompt", f"prompt:\n{prompt}", text=prompt)
                 handler = self.agent.run(
                     prompt,
                     memory=memory,
@@ -94,14 +114,15 @@ class BasicAgent:
                     async for event in handler.stream_events():
                         trace(event)
                 answer = str(await handler)
+                debug("step_answer", text=answer)
                 print(f"- {prompt.splitlines()[-1]}\n  -> {answer}")
             return answer
 
         draft = self.loop.run_until_complete(ask())
         # always run by code, not offered as a tool: the model could skip it
-        answer = parse_answer(question, draft)
-        if DEBUG:
-            print(f"[debug] answer parser: {draft!r} -> {answer!r}")
+        # the question as asked, so the parser sees its own instructions; the readable version too if it was changed
+        answer = parse_answer(asked if asked == question else f"{asked}\n(Read as: {question})", draft)
+        debug("answer_parser", f"answer parser: {draft!r} -> {answer!r}", draft=draft, answer=answer)
         return answer
 
 

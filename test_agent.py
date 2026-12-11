@@ -1,6 +1,9 @@
 """Checks the step pipeline without model or network: python test_agent.py"""
 import contextlib
 import io
+import json
+import tempfile
+from pathlib import Path
 
 import agent
 
@@ -16,7 +19,9 @@ class FakeWorkflow:
 bot = agent.BasicAgent()
 bot.agent = FakeWorkflow()
 parsed = []
-agent.parse_answer = lambda question, draft: parsed.append(draft) or draft
+agent.parse_question = lambda question: question
+seen = []
+agent.parse_answer = lambda question, draft: parsed.append(draft) or seen.append(question) or draft
 
 agent.split = lambda _: ["step one", "step two"]
 assert bot("big question") == "answer 3"  # 2 steps, then the combining run
@@ -36,6 +41,17 @@ calls.clear()
 agent.split = lambda _: ["must not", "be used"]
 bot("what is said?\n(Attached file: a.mp3)")
 assert len(calls) == 1, "file questions are not split into web searches"
+calls.clear()
+bot("What is said in https://www.youtube.com/watch?v=abc?")
+assert len(calls) == 1, "video questions are not split into web searches"
+
+calls.clear()
+agent.split = lambda _: []
+agent.parse_question = lambda question: f"parsed {question}"
+bot("x")
+assert calls[0][0] == "parsed x", "the agent must work on the parsed question"
+assert seen[-1] == "x\n(Read as: parsed x)", "the answer parser must see the question as asked"
+agent.parse_question = lambda question: question
 
 from llama_index.core.agent.workflow import ToolCall
 
@@ -51,8 +67,12 @@ class FakeHandler:
 
 bot.agent.run = lambda prompt, **options: FakeHandler()
 agent.DEBUG = True
+agent.LOG = Path(tempfile.mkdtemp()) / "debug.jsonl"
 out = io.StringIO()
 with contextlib.redirect_stdout(out):
     assert bot("q\n(Attached file: a.mp3)") == "traced"
 assert "[debug] call web_search({'query': 'x'})" in out.getvalue()
+logged = [json.loads(line) for line in agent.LOG.read_text().splitlines()]
+assert [(e["kind"], e["question"]) for e in logged if e["kind"] in ("tool_call", "answer_parser")] == [("tool_call", "q\n(Attached file: a.mp3)"), ("answer_parser", "q\n(Attached file: a.mp3)")]
+assert [e["arguments"] for e in logged if e["kind"] == "tool_call"] == [{"query": "x"}]
 print("OK")

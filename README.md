@@ -17,7 +17,7 @@ hf_oauth_expiration_minutes: 480
 An agent for the Hugging Face Agents Course final assignment. It runs on local models through [Ollama](https://ollama.com), so run it on your own machine: a hosted Space cannot reach Ollama.
 
 - `agent.py`: the agent
-- `tools/`: its tools, and `answer_parser.py`, which always runs last to cut the reply down to the bare answer
+- `tools/`: its tools. Two always run, whatever the model decides: `question_parser.py` first (turns backwards text around and translates other languages to English) and `answer_parser.py` last (cuts the reply down to the bare answer, following any answer instructions in the original question)
 - `app.py`: web page that answers all course questions and submits them
 
 ## Setup
@@ -38,10 +38,10 @@ Self-checks, without models or network:
 
 ```sh
 python test_agent.py
-for t in answer_parser apply_rule read_file rules split_search web_search; do python -m tools.$t; done
+for t in answer_parser apply_rule question_parser read_file rules split_search web_search youtube; do python -m tools.$t; done
 ```
 
-In fish, the loop is `for t in answer_parser apply_rule read_file rules split_search web_search; python -m tools.$t; end`.
+In fish, the loop is `for t in answer_parser apply_rule question_parser read_file rules split_search web_search youtube; python -m tools.$t; end`.
 
 Ask your own questions, using the real model and web search:
 
@@ -58,6 +58,21 @@ env AGENT_DEBUG=1 python agent.py "Who directed the film Titanic?"
 ```
 
 It works the same with `app.py`; the steps appear in the terminal.
+
+The same steps are saved for processing in `logs/debug-<date>-<time>.jsonl`, one file per run and one JSON object per line. Each object has `time`, `question` (as asked) and `kind`, plus fields that depend on the kind:
+
+| kind | fields |
+|---|---|
+| `question_parser` | `parsed` |
+| `plan` | `steps` |
+| `prompt` | `text` |
+| `tool_call` | `tool`, `arguments` |
+| `tool_result` | `tool`, `output` |
+| `model` | `text` |
+| `step_answer` | `text` |
+| `answer_parser` | `draft`, `answer` (`answer` is what gets submitted) |
+
+For example, to list what was submitted: `jq -r 'select(.kind=="answer_parser") | [.question, .answer] | @tsv' logs/*.jsonl`
 
 ## Run for the final answer
 

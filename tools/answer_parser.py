@@ -4,6 +4,7 @@ from .split_search import llm
 
 # The format rules are the GAIA team's example prompt: https://huggingface.co/spaces/gaia-benchmark/leaderboard
 PARSE = """You are given a question and a draft answer to it. Rewrite the draft as the final answer, using this template: FINAL ANSWER: [YOUR FINAL ANSWER]. YOUR FINAL ANSWER should be a number OR as few words as possible OR a comma separated list of numbers and/or strings. If you are asked for a number, don't use comma to write your number neither use units such as $ or percent sign unless specified otherwise. If you are asked for a string, don't use articles, neither abbreviations (e.g. for cities), and write the digits in plain text unless specified otherwise. If you are asked for a comma separated list, apply the above rules depending of whether the element to be put in the list is a number or a string.
+The question may give its own instructions for the answer (format, order, rounding, units, how many items, language). Follow those first: the rules above only apply where the question says nothing.
 Do not solve the question again and do not change what the draft says.
 
 Question: {question}
@@ -42,6 +43,10 @@ if __name__ == "__main__":
     ):
         llm = says(reply)
         assert parse_answer("q", "draft") == expected, reply
+    seen = []
+    llm = SimpleNamespace(complete=lambda p: seen.append(p) or SimpleNamespace(text="FINAL ANSWER: x"))
+    parse_answer("Answer in capitals", "draft")
+    assert "Question: Answer in capitals" in seen[0] and "Follow those first" in seen[0]
     llm = SimpleNamespace(complete=lambda _: 1 / 0)
     assert parse_answer("q", "draft") == "draft"
     print("OK")
