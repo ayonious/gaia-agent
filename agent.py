@@ -1,17 +1,16 @@
 """Your agent. app.py creates one BasicAgent and calls it once per question."""
 import asyncio
-import json
-import os
 import re
-from datetime import datetime
+import time
 from pathlib import Path
 
 from llama_index.core.agent.workflow import AgentOutput, AgentWorkflow, ToolCall, ToolCallResult
 from llama_index.core.memory import Memory
 from llama_index.llms.ollama import Ollama
 
-from tools import TOOLS, rules
+from tools import TOOLS, debug_log, rules
 from tools.answer_parser import parse_answer
+from tools.debug_log import debug
 from tools.question_parser import parse_question
 from tools.read_file import attach
 from tools.split_search import split
@@ -51,23 +50,6 @@ def load_questions(markdown: str) -> list[tuple[str, str]]:
         questions.append((re.search(r"~~~text\n(.*?)\n~~~", section, re.S)[1], file[1] if file else ""))
     return questions
 
-DEBUG = os.getenv("AGENT_DEBUG") == "1"  # print the plan, every tool call and what it returned, and save it to LOG
-LOG = Path(__file__).parent / "logs" / f"debug-{datetime.now():%Y%m%d-%H%M%S}.jsonl"  # one file per run
-current = ""  # the question being answered, as asked
-
-
-def debug(kind: str, line: str | None = None, **fields):
-    """When debugging: prints a line, and adds one JSON object (time, question, kind, fields) to the log file."""
-    if not DEBUG:
-        return
-    if line:
-        print(f"[debug] {line}")
-    LOG.parent.mkdir(exist_ok=True)
-    entry = {"time": datetime.now().isoformat(timespec="seconds"), "question": current, "kind": kind, **fields}
-    with LOG.open("a") as file:
-        file.write(json.dumps(entry, ensure_ascii=False, default=str) + "\n")
-
-
 def trace(event):
     if isinstance(event, ToolCallResult):
         debug("tool_result", f"result of {event.tool_name}:\n{event.tool_output}", tool=event.tool_name, output=str(event.tool_output))
@@ -85,20 +67,21 @@ class BasicAgent:
         self.loop = asyncio.new_event_loop()
 
     def __call__(self, question: str) -> str:
-        global current
-        asked = current = question
-        question = parse_question(asked)  # first step, by code: backwards text turned around, other languages translated
+        """Answers one question. The steps are numbered as in the README, "How one question is answered"."""
+        asked = debug_log.current = question
+        started = time.monotonic()
+        question = parse_question(asked)  # 2. by code: backwards text turned around, other languages translated
         debug("question_parser", f"question parser: {asked!r} -> {question!r}" if question != asked else None, parsed=question)
         reset_searches()
         rules.memory.clear()
-        # the planner only plans web searches, so a question about a file or a video goes straight to the tools
+        # 3. the planner only plans web searches, so a question about a file or a video goes straight to the tools
         steps = [] if "(Attached file:" in question or "youtube.com/" in question or "youtu.be/" in question else split(f"{PLAN}{question}\nSteps:\n")
         debug("plan", f"plan: {steps or 'no steps, ask directly'}", steps=steps)
         prompts = [question]
         if len(steps) > 1:
             prompts = [f"Overall question: {question}\nFor now do only this step and reply with what you found: {step}" for step in steps]
-            prompts.append(f"Combine what you found in the steps above and answer the question: {question}")
-        # one memory per question: each step sees what earlier steps searched and found
+            prompts.append(f"Combine what you found in the steps above and answer the question, giving exactly what it asks for and nothing more (if it asks for a first name, only the first name): {question}")
+        # 4. one memory per question: each step sees what earlier steps searched and found
         memory = Memory.from_defaults()
 
         async def ask():
@@ -110,7 +93,7 @@ class BasicAgent:
                     max_iterations=MAX_ITERATIONS // len(prompts),
                     early_stopping_method="generate",  # answer at the limit instead of raising
                 )
-                if DEBUG:
+                if debug_log.DEBUG:
                     async for event in handler.stream_events():
                         trace(event)
                 answer = str(await handler)
@@ -118,11 +101,12 @@ class BasicAgent:
                 print(f"- {prompt.splitlines()[-1]}\n  -> {answer}")
             return answer
 
-        draft = self.loop.run_until_complete(ask())
-        # always run by code, not offered as a tool: the model could skip it
+        draft = self.loop.run_until_complete(ask())  # 5. and 6. the tools run inside the steps, the last reply is the draft
+        # 7. always run by code, not offered as a tool: the model could skip it
         # the question as asked, so the parser sees its own instructions; the readable version too if it was changed
         answer = parse_answer(asked if asked == question else f"{asked}\n(Read as: {question})", draft)
         debug("answer_parser", f"answer parser: {draft!r} -> {answer!r}", draft=draft, answer=answer)
+        debug("question_done", f"question took {time.monotonic() - started:.1f}s", seconds=time.monotonic() - started)
         return answer
 
 
@@ -135,6 +119,7 @@ if __name__ == "__main__":
     for number, (question, file) in enumerate(questions, 1):
         print(f"===== {number}/{len(questions)}\nQ: {question}")
         if file:
+            debug_log.current = question
             note = attach(file)
             if not note:
                 print(f"Skipped: put {file} in the files/ folder.\n")

@@ -5,6 +5,8 @@ import inspect
 import pandas as pd
 
 from agent import BasicAgent
+from tools import debug_log
+from tools.debug_log import debug
 from tools.read_file import attach
 
 # (Keep Constants as is)
@@ -70,9 +72,16 @@ def run_and_submit_all( profile: gr.OAuthProfile | None):
         if not task_id or question_text is None:
             print(f"Skipping item with missing task_id or question: {item}")
             continue
+        debug_log.current = question_text
+        debug("task", f"task {task_id}: file_name={item.get('file_name')!r}, fields {list(item)}", task_id=task_id, file_name=item.get("file_name"), fields=list(item))
         try:
             if item.get("file_name"):
-                question_text += attach(item["file_name"])
+                note = attach(item["file_name"])
+                if not note:  # still name the file, or the agent invents names for read_file
+                    note = f"\n(Attached file: {item['file_name']}, but it could not be downloaded)"
+                    debug("attach", "file missing: the note says so", file=item["file_name"], task_id=task_id)
+                question_text += note
+                debug("question_sent", f"question sent to the agent ends with: {question_text[-120:]!r}", ends_with=question_text[-120:], has_note=bool(note))
             submitted_answer = agent(question_text)
             answers_payload.append({"task_id": task_id, "submitted_answer": submitted_answer})
             results_log.append({"Task ID": task_id, "Question": question_text, "Submitted Answer": submitted_answer})

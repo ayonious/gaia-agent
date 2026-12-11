@@ -6,6 +6,7 @@ import tempfile
 from pathlib import Path
 
 import agent
+from tools import debug_log
 
 calls = []
 
@@ -66,13 +67,13 @@ class FakeHandler:
 
 
 bot.agent.run = lambda prompt, **options: FakeHandler()
-agent.DEBUG = True
-agent.LOG = Path(tempfile.mkdtemp()) / "debug.jsonl"
+debug_log.DEBUG = True
+debug_log.LOG = Path(tempfile.mkdtemp()) / "debug.jsonl"
 out = io.StringIO()
 with contextlib.redirect_stdout(out):
     assert bot("q\n(Attached file: a.mp3)") == "traced"
 assert "[debug] call web_search({'query': 'x'})" in out.getvalue()
-logged = [json.loads(line) for line in agent.LOG.read_text().splitlines()]
+logged = [json.loads(line) for line in debug_log.LOG.read_text().splitlines()]
 assert [(e["kind"], e["question"]) for e in logged if e["kind"] in ("tool_call", "answer_parser")] == [("tool_call", "q\n(Attached file: a.mp3)"), ("answer_parser", "q\n(Attached file: a.mp3)")]
 assert [e["arguments"] for e in logged if e["kind"] == "tool_call"] == [{"query": "x"}]
 print("OK")

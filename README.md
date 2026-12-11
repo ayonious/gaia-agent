@@ -19,6 +19,21 @@ An agent for the Hugging Face Agents Course final assignment. It runs on local m
 - `agent.py`: the agent
 - `tools/`: its tools. Two always run, whatever the model decides: `question_parser.py` first (turns backwards text around and translates other languages to English) and `answer_parser.py` last (cuts the reply down to the bare answer, following any answer instructions in the original question)
 - `app.py`: web page that answers all course questions and submits them
+- `test_agent.py`, `test_files.py`, and a self-check at the bottom of most `tools/` files: see [Test the agent](#test-the-agent)
+
+## How one question is answered
+
+`BasicAgent.__call__` in `agent.py` does these steps, in this order. Steps 1, 2, 3 and 7 are plain code. Only steps 4 to 6 use the model's own judgment.
+
+1. **File note** (`app.py`, before the agent). If the task has a file, `attach` in `tools/read_file.py` downloads it into `files/` and the question gets `(Attached file: name)` added to its end. If the download fails the note says so, so the agent does not invent file names.
+2. **Question parser** (`tools/question_parser.py`). Backwards text is turned around, other languages are translated to English.
+3. **Plan** (`split` in `tools/split_search.py`). A question that only needs web facts is broken into up to 4 search steps. Questions with a file or a YouTube link skip this: they go straight to the tools.
+4. **Steps**. Each step is one run of the agent with its tools (see `PROMPT` in `agent.py`), and all steps share one memory, so later steps see earlier results. With more than one step, a last run combines them.
+5. **Tools** the model may call: `web_search`, `split_search`, `apply_rule`, `find_rules` / `apply_found_rules` (rules of a game or system), `read_file` (audio, video, images, Excel, code, text) and `youtube`.
+6. **Draft**. The last reply of the last run.
+7. **Answer parser** (`tools/answer_parser.py`). A model call cuts the draft down to the bare answer, following the question's own format instructions. Then code fixes what the small model leaves alone: only the first line is kept, and `St.` becomes `Saint` (the model copies abbreviations from the source text).
+
+Why the files matter: the course server lists attachments in `/questions` but may answer 404 when they are fetched. Then put the files in `files/` by hand. `attach` uses what is already there and only downloads what is missing.
 
 ## Setup
 
@@ -37,11 +52,18 @@ pip install -r requirements.txt "gradio[oauth]"
 Self-checks, without models or network:
 
 ```sh
-python test_agent.py
+python test_agent.py     # the steps above, with a fake model
+python test_files.py     # every file type goes to the right reader, models stubbed
 for t in answer_parser apply_rule question_parser read_file rules split_search web_search youtube; do python -m tools.$t; done
 ```
 
 In fish, the loop is `for t in answer_parser apply_rule question_parser read_file rules split_search web_search youtube; python -m tools.$t; end`.
+
+Run only the sample questions that have a file, with the real model (prints `MISSING <file>` for files not in `files/`):
+
+```sh
+python test_files.py live
+```
 
 Ask your own questions, using the real model and web search:
 
@@ -70,7 +92,17 @@ The same steps are saved for processing in `logs/debug-<date>-<time>.jsonl`, one
 | `tool_result` | `tool`, `output` |
 | `model` | `text` |
 | `step_answer` | `text` |
+| `answer_parser_raw` | `prompt`, `reply` (what the answer parser was asked and said) |
 | `answer_parser` | `draft`, `answer` (`answer` is what gets submitted) |
+| `task` | `task_id`, `file_name`, `fields` (from `app.py`, one per question) |
+| `question_sent` | `ends_with`, `has_note` (from `app.py`, for questions with a file: did the file note reach the agent) |
+| `read_file` | `requested`, `resolved`, `exists`, `available` (what is in `files/`), then `suffix` (the file extension), `chars`, `seconds`, `text` (first 500 characters) |
+| `transcribe` | `file`, `language`, `sound_seconds`, `chars`, `seconds`, `text` |
+| `describe` | `bytes`, `status`, `seconds`, `chars`, `text` (a picture sent to the vision model) |
+| `video` | `file`, `seconds`, `has_sound`, then one entry per sampled frame |
+| `youtube` | `given`, `url`, `host`, `yt_dlp`, `id`, `title`, `duration`, `format_id`, `cached`, `error`, `formats` (what the site offered, when it failed) |
+| `question_done` | `seconds` |
+| `attach` | where a file comes from: `file`, `cached`, `url`, `status`, `content_type`, `size`, `body` (the server's reply if it failed), `error`, `path` |
 
 For example, to list what was submitted: `jq -r 'select(.kind=="answer_parser") | [.question, .answer] | @tsv' logs/*.jsonl`
 
