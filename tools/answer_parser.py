@@ -1,0 +1,47 @@
+import re
+
+from .split_search import llm
+
+# The format rules are the GAIA team's example prompt: https://huggingface.co/spaces/gaia-benchmark/leaderboard
+PARSE = """You are given a question and a draft answer to it. Rewrite the draft as the final answer, using this template: FINAL ANSWER: [YOUR FINAL ANSWER]. YOUR FINAL ANSWER should be a number OR as few words as possible OR a comma separated list of numbers and/or strings. If you are asked for a number, don't use comma to write your number neither use units such as $ or percent sign unless specified otherwise. If you are asked for a string, don't use articles, neither abbreviations (e.g. for cities), and write the digits in plain text unless specified otherwise. If you are asked for a comma separated list, apply the above rules depending of whether the element to be put in the list is a number or a string.
+Do not solve the question again and do not change what the draft says.
+
+Question: {question}
+Draft answer: {draft}"""
+
+
+def parse_answer(question: str, draft: str) -> str:
+    """Cuts the agent's last reply down to the bare answer the course compares by exact match."""
+    try:
+        reply = llm.complete(PARSE.format(question=question, draft=draft)).text
+    except Exception as e:  # an unformatted answer is better than none
+        print(f"Answer parser failed, keeping the draft: {e}")
+        return draft
+    # shortcut: only the first line after the marker is kept, as GAIA answers are one line
+    answer = re.split(r"final answer\s*:", reply, flags=re.I)[-1].strip().split("\n")[0]
+    answer = answer.strip(' *"`').rstrip(".")
+    if answer.startswith("[") and answer.endswith("]"):  # the model copied the template's brackets
+        answer = answer[1:-1]
+    return answer or draft
+
+
+# Self-check without model or network: python -m tools.answer_parser
+if __name__ == "__main__":
+    from types import SimpleNamespace
+
+    def says(text):
+        return SimpleNamespace(complete=lambda _: SimpleNamespace(text=text))
+
+    for reply, expected in (
+        ("FINAL ANSWER: 391", "391"),
+        ("Thinking.\n**Final answer:** [391].\nDone", "391"),
+        ("391.", "391"),
+        ("FINAL ANSWER: 3.5", "3.5"),
+        ("FINAL ANSWER: apples, pears", "apples, pears"),
+        ("", "draft"),
+    ):
+        llm = says(reply)
+        assert parse_answer("q", "draft") == expected, reply
+    llm = SimpleNamespace(complete=lambda _: 1 / 0)
+    assert parse_answer("q", "draft") == "draft"
+    print("OK")

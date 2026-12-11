@@ -9,6 +9,7 @@ from llama_index.core.memory import Memory
 from llama_index.llms.ollama import Ollama
 
 from tools import TOOLS, rules
+from tools.answer_parser import parse_answer
 from tools.read_file import attach
 from tools.split_search import split
 from tools.web_search import reset_searches
@@ -96,7 +97,12 @@ class BasicAgent:
                 print(f"- {prompt.splitlines()[-1]}\n  -> {answer}")
             return answer
 
-        return self.loop.run_until_complete(ask())
+        draft = self.loop.run_until_complete(ask())
+        # always run by code, not offered as a tool: the model could skip it
+        answer = parse_answer(question, draft)
+        if DEBUG:
+            print(f"[debug] answer parser: {draft!r} -> {answer!r}")
+        return answer
 
 
 # Try it without the web app: python agent.py (the sample questions), or python agent.py "question 1" "question 2"

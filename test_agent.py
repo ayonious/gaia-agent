@@ -15,9 +15,12 @@ class FakeWorkflow:
 
 bot = agent.BasicAgent()
 bot.agent = FakeWorkflow()
+parsed = []
+agent.parse_answer = lambda question, draft: parsed.append(draft) or draft
 
 agent.split = lambda _: ["step one", "step two"]
 assert bot("big question") == "answer 3"  # 2 steps, then the combining run
+assert parsed == ["answer 3"], "only the last reply is parsed"
 assert [p.split(": ")[-1] for p, _ in calls] == ["step one", "step two", "big question"]
 assert len({id(o["memory"]) for _, o in calls}) == 1, "steps must share one memory"
 assert sum(o["max_iterations"] for _, o in calls) <= agent.MAX_ITERATIONS
