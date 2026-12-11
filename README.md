@@ -12,4 +12,56 @@ hf_oauth: true
 hf_oauth_expiration_minutes: 480
 ---
 
-Check out the configuration reference at https://huggingface.co/docs/hub/spaces-config-reference# gaia-agent
+# gaia-agent
+
+An agent for the Hugging Face Agents Course final assignment. It runs on local models through [Ollama](https://ollama.com), so run it on your own machine: a hosted Space cannot reach Ollama.
+
+- `agent.py`: the agent
+- `tools/`: its tools
+- `app.py`: web page that answers all course questions and submits them
+
+## Setup
+
+You need Python 3.10 or newer (tested with 3.12) and Ollama running.
+
+```sh
+ollama pull qwen2:7b
+ollama pull qwen2.5vl:3b   # reads images and video
+python3.12 -m venv .venv
+source .venv/bin/activate   # fish: source .venv/bin/activate.fish
+pip install -r requirements.txt "gradio[oauth]"
+```
+
+## Test the agent
+
+Self-checks, without models or network:
+
+```sh
+python test_agent.py
+for t in apply_rule read_file rules split_search web_search; do python -m tools.$t; done
+```
+
+In fish, the loop is `for t in apply_rule read_file rules split_search web_search; python -m tools.$t; end`.
+
+Ask your own questions, using the real model and web search:
+
+```sh
+python agent.py "What is 17 * 23?" "Who directed the film Titanic?"
+```
+
+## Run for the final answer
+
+This submits your answers to the course leaderboard.
+
+1. Push this code to a public Hugging Face Space. The submission links to it.
+2. Log in once with a token from https://huggingface.co/settings/tokens:
+   ```sh
+   hf auth login
+   ```
+3. Start the app, naming that Space:
+   ```sh
+   env SPACE_ID=<username>/<space> python app.py
+   ```
+4. Open http://127.0.0.1:7860, log in, and click **Run Evaluation & Submit All Answers**.
+
+The questions run one at a time and can take a long while. Progress is printed in the terminal; the score appears on the page when all are done.

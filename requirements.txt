@@ -1,0 +1,9 @@
+gradio
+requests
+llama-index-core==0.14.26
+llama-index-llms-ollama==0.12.0
+ddgs
+smolagents
+faster-whisper
+pandas
+openpyxl

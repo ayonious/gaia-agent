@@ -1,0 +1,33 @@
+"""Checks the step pipeline without model or network: python test_agent.py"""
+import agent
+
+calls = []
+
+
+class FakeWorkflow:
+    async def run(self, prompt, **options):
+        calls.append((prompt, options))
+        return f"answer {len(calls)}"
+
+
+bot = agent.BasicAgent()
+bot.agent = FakeWorkflow()
+
+agent.split = lambda _: ["step one", "step two"]
+assert bot("big question") == "answer 3"  # 2 steps, then the combining run
+assert [p.split(": ")[-1] for p, _ in calls] == ["step one", "step two", "big question"]
+assert len({id(o["memory"]) for _, o in calls}) == 1, "steps must share one memory"
+assert sum(o["max_iterations"] for _, o in calls) <= agent.MAX_ITERATIONS
+
+first_memory = calls[0][1]["memory"]
+calls.clear()
+agent.split = lambda _: []  # nothing to split: ask the question as it is
+assert bot("2+2?") == "answer 1" and calls[0][0] == "2+2?"
+assert calls[0][1]["memory"] is not first_memory, "next question must start fresh"
+sample = "# Title\n\n## 1\n\n~~~text\nfirst\nline two\n~~~\n\n## 2\n\nAttachment: `x.png`\n\n~~~text\nsecond\n~~~\n"
+assert agent.load_questions(sample) == [("first\nline two", ""), ("second", "x.png")]
+calls.clear()
+agent.split = lambda _: ["must not", "be used"]
+bot("what is said?\n(Attached file: a.mp3)")
+assert len(calls) == 1, "file questions are not split into web searches"
+print("OK")
