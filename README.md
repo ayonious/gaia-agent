@@ -49,6 +49,16 @@ Ask your own questions, using the real model and web search:
 python agent.py "What is 17 * 23?" "Who directed the film Titanic?"
 ```
 
+## Debug mode
+
+Set `AGENT_DEBUG=1` to print the plan, each prompt, every tool call with its arguments, what the tool returned and what the model said:
+
+```sh
+env AGENT_DEBUG=1 python agent.py "Who directed the film Titanic?"
+```
+
+It works the same with `app.py`; the steps appear in the terminal.
+
 ## Run for the final answer
 
 This submits your answers to the course leaderboard.

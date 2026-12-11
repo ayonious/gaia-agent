@@ -1,9 +1,10 @@
 """Your agent. app.py creates one BasicAgent and calls it once per question."""
 import asyncio
+import os
 import re
 from pathlib import Path
 
-from llama_index.core.agent.workflow import AgentWorkflow
+from llama_index.core.agent.workflow import AgentOutput, AgentWorkflow, ToolCall, ToolCallResult
 from llama_index.core.memory import Memory
 from llama_index.llms.ollama import Ollama
 
@@ -45,6 +46,17 @@ def load_questions(markdown: str) -> list[tuple[str, str]]:
         questions.append((re.search(r"~~~text\n(.*?)\n~~~", section, re.S)[1], file[1] if file else ""))
     return questions
 
+DEBUG = os.getenv("AGENT_DEBUG") == "1"  # print the plan, every tool call and what it returned
+
+
+def trace(event):
+    if isinstance(event, ToolCallResult):
+        print(f"[debug] result of {event.tool_name}:\n{event.tool_output}")
+    elif isinstance(event, ToolCall):
+        print(f"[debug] call {event.tool_name}({event.tool_kwargs})")
+    elif isinstance(event, AgentOutput) and event.response.content:
+        print(f"[debug] model: {event.response.content}")
+
 
 class BasicAgent:
     def __init__(self):
@@ -58,6 +70,8 @@ class BasicAgent:
         rules.memory.clear()
         # the planner only plans web searches, so a question about a file goes straight to the tools
         steps = [] if "(Attached file:" in question else split(f"{PLAN}{question}\nSteps:\n")
+        if DEBUG:
+            print(f"[debug] plan: {steps or 'no steps, ask directly'}")
         prompts = [question]
         if len(steps) > 1:
             prompts = [f"Overall question: {question}\nFor now do only this step and reply with what you found: {step}" for step in steps]
@@ -67,12 +81,18 @@ class BasicAgent:
 
         async def ask():
             for prompt in prompts:
-                answer = str(await self.agent.run(
+                if DEBUG:
+                    print(f"[debug] prompt:\n{prompt}")
+                handler = self.agent.run(
                     prompt,
                     memory=memory,
                     max_iterations=MAX_ITERATIONS // len(prompts),
                     early_stopping_method="generate",  # answer at the limit instead of raising
-                ))
+                )
+                if DEBUG:
+                    async for event in handler.stream_events():
+                        trace(event)
+                answer = str(await handler)
                 print(f"- {prompt.splitlines()[-1]}\n  -> {answer}")
             return answer
 

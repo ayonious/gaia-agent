@@ -1,4 +1,7 @@
 """Checks the step pipeline without model or network: python test_agent.py"""
+import contextlib
+import io
+
 import agent
 
 calls = []
@@ -30,4 +33,23 @@ calls.clear()
 agent.split = lambda _: ["must not", "be used"]
 bot("what is said?\n(Attached file: a.mp3)")
 assert len(calls) == 1, "file questions are not split into web searches"
+
+from llama_index.core.agent.workflow import ToolCall
+
+
+class FakeHandler:
+    async def stream_events(self):
+        yield ToolCall(tool_name="web_search", tool_kwargs={"query": "x"}, tool_id="1")
+
+    def __await__(self):
+        yield from ()
+        return "traced"
+
+
+bot.agent.run = lambda prompt, **options: FakeHandler()
+agent.DEBUG = True
+out = io.StringIO()
+with contextlib.redirect_stdout(out):
+    assert bot("q\n(Attached file: a.mp3)") == "traced"
+assert "[debug] call web_search({'query': 'x'})" in out.getvalue()
 print("OK")
