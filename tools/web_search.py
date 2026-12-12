@@ -24,13 +24,3 @@ def web_search(query: str) -> str:
     results = DDGS().text(query, max_results=5)
     return "\n\n".join(f"{r['title']}\n{r['body']}\n{r['href']}" for r in results) or "No results found."
 
-
-# Self-check without network: python -m tools.web_search
-if __name__ == "__main__":
-    from types import SimpleNamespace
-
-    DDGS = lambda: SimpleNamespace(text=lambda query, max_results: [])
-    assert [web_search("q") for _ in range(21)] == ["No results found."] * 20 + ["Search limit reached. Answer with what you already found."]
-    reset_searches()
-    assert web_search("q") == "No results found."
-    print("OK")

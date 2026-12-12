@@ -58,30 +58,3 @@ def youtube(url: str) -> str:
         return f"Could not read the video: {e}"
     return text if len(text) <= MAX_CHARS else text[:MAX_CHARS] + "\n(cut: the video is longer)"
 
-
-# Self-check without network or models: python -m tools.youtube
-if __name__ == "__main__":
-    import tempfile
-
-    FILES = Path(tempfile.mkdtemp()).resolve()
-    downloads = []
-    video = {"id": "abc", "title": "A title", "duration": 60}
-
-    class FakeYDL:
-        def __init__(self, options): pass
-        def __enter__(self): return self
-        def __exit__(self, *exc): pass
-        def extract_info(self, url, download, **kw): return video
-        def download(self, urls): downloads.append(urls) or (FILES / "youtube_abc.mp4").write_bytes(b"x")
-
-    YoutubeDL = FakeYDL
-    _video = lambda path: f"speech from {path.name}"
-    assert youtube("https://www.youtube.com/watch?v=abc?") == "Title: A title\n\nspeech from youtube_abc.mp4"
-    assert youtube("https://youtu.be/abc").startswith("Title: A title") and len(downloads) == 1, "second read uses the saved file"
-    for other in ("https://example.com/watch", "https://evilyoutube.com/x", "file:///etc/hosts"):
-        assert youtube(other) == "Only YouTube links can be read.", other
-    video = {"id": "long", "title": "t", "duration": 3600}
-    assert "too long" in youtube("https://youtu.be/long")
-    FakeYDL.extract_info = lambda self, url, download, **kw: 1 / 0
-    assert youtube("https://youtu.be/abc").startswith("Could not read the video")
-    print("OK")

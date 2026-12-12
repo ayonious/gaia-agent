@@ -128,39 +128,3 @@ def read_file(name: str) -> str:
           file=path.name, suffix=kind, chars=len(text), cut=len(text) > MAX_CHARS, seconds=time.monotonic() - started, text=text[:500])
     return text if len(text) <= MAX_CHARS else text[:MAX_CHARS] + "\n(cut: the file is longer)"
 
-
-# Self-check without models or network: python -m tools.read_file
-if __name__ == "__main__":
-    import tempfile
-
-    FILES = Path(tempfile.mkdtemp()).resolve()
-    (FILES / "a.py").write_text("print(1)")
-    (FILES / "long.txt").write_text("x" * 30000)
-    pd.DataFrame({"item": ["burger"], "sales": [5]}).to_excel(FILES / "s.xlsx", index=False)
-    assert read_file("a.py") == "print(1)"
-    assert "item,sales\nburger,5" in read_file("s.xlsx")
-    assert read_file("long.txt").endswith("(cut: the file is longer)")
-    assert read_file("../a.py") == read_file("/etc/hosts") == "Only attached files can be read."
-    assert read_file("none.txt").startswith("No attached file")
-    assert attach("../../a.py") == "\n(Attached file: a.py)"
-
-    # the fetch is traced: a server that has no file for the task (404) gives no note and a log entry
-    import json
-    from types import SimpleNamespace
-
-    from . import debug_log
-
-    debug_log.DEBUG, debug_log.LOG = True, FILES / "debug.jsonl"
-    reply = SimpleNamespace(status_code=404, headers={"content-type": "application/json"}, content=b"{}", ok=False, text='{"detail":"No file path"}')
-    def refuse():
-        raise requests.HTTPError("404 Client Error")
-    reply.raise_for_status = refuse
-    real_get, requests.get = requests.get, lambda url, timeout: reply
-    try:
-        assert attach("zzz.py") == ""
-    finally:
-        requests.get = real_get
-    logged = [json.loads(line) for line in debug_log.LOG.read_text().splitlines()]
-    assert [e.get("status") for e in logged] == [None, 404, None], logged
-    assert logged[1]["body"] == '{"detail":"No file path"}' and logged[2]["error"].startswith("HTTPError"), logged
-    print("OK")

@@ -35,25 +35,3 @@ def split_search(question: str) -> str:
         results.append(f"## {query}\n{found}")
     return "\n\n".join(results)
 
-
-# Self-check without model or network: python -m tools.split_search
-if __name__ == "__main__":
-    from types import SimpleNamespace
-
-    def fake_search(query):
-        if query == "bad":
-            raise ValueError("boom")
-        return "found"
-
-    web_search = fake_search
-    llm = SimpleNamespace(complete=lambda _: SimpleNamespace(text='1. "a"\n\n- bad\n1977 Yankees walks\nd\ne'))
-    out = split_search("q")
-    assert re.findall(r"^## (.*)", out, re.M) == ["a", "bad", "1977 Yankees walks", "d", "e"], out
-    assert "Search failed: boom" in out
-    llm = SimpleNamespace(complete=lambda _: SimpleNamespace(text="a\nb\n\nQuestion: invented\nc"))
-    assert split("q") == ["a", "b"]
-    llm = SimpleNamespace(complete=lambda _: SimpleNamespace(text="\n"))
-    assert split_search("q") == "## q\nfound"
-    llm = SimpleNamespace(complete=lambda _: SimpleNamespace(text="\n".join(f"q{i}" for i in range(30))))
-    assert split_search("q").count("## ") == 20 and len(split("q")) == 4
-    print("OK")

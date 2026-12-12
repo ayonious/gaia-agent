@@ -19,7 +19,7 @@ An agent for the Hugging Face Agents Course final assignment. It runs on local m
 - `agent.py`: the agent
 - `tools/`: its tools. Two always run, whatever the model decides: `question_parser.py` first (turns backwards text around and translates other languages to English) and `answer_parser.py` last (cuts the reply down to the bare answer, following any answer instructions in the original question)
 - `app.py`: web page that answers all course questions and submits them
-- `test_agent.py`, `test_files.py`, and a self-check at the bottom of most `tools/` files: see [Test the agent](#test-the-agent)
+- `tests/`: the tests, see [Test the agent](#test-the-agent)
 
 ## How one question is answered
 
@@ -31,7 +31,7 @@ An agent for the Hugging Face Agents Course final assignment. It runs on local m
 4. **Steps**. Each step is one run of the agent with its tools (see `PROMPT` in `agent.py`), and all steps share one memory, so later steps see earlier results. With more than one step, a last run combines them.
 5. **Tools** the model may call: `web_search`, `split_search`, `apply_rule`, `find_rules` / `apply_found_rules` (rules of a game or system), `read_file` (audio, video, images, Excel, code, text) and `youtube`.
 6. **Draft**. The last reply of the last run.
-7. **Answer parser** (`tools/answer_parser.py`). A model call cuts the draft down to the bare answer, following the question's own format instructions. Then code fixes what the small model leaves alone: only the first line is kept, and `St.` becomes `Saint` (the model copies abbreviations from the source text).
+7. **Answer parser** (`tools/answer_parser.py`). A model call cuts the draft down to the bare answer, following the question's own format instructions. Then code fixes what the small model leaves alone: only the first line is kept, and abbreviations such as `St.`, `Mt.`, `Jr.` and `Mr.` are written out (the model copies them from the source text; the list is `ABBREVIATIONS` in `tools/answer_parser.py`).
 
 Why the files matter: the course server lists attachments in `/questions` but may answer 404 when they are fetched. Then put the files in `files/` by hand. `attach` uses what is already there and only downloads what is missing.
 
@@ -49,20 +49,17 @@ pip install -r requirements.txt "gradio[oauth]"
 
 ## Test the agent
 
-Self-checks, without models or network:
+The tests are [pytest](https://docs.pytest.org) tests in `tests/`: `tests/test_agent.py` for `agent.py`, and `tests/tools/` with one file per tool (`tests/tools/test_answer_parser.py` for `tools/answer_parser.py`, and so on). They use fake models and fake web search, so they need no Ollama and no network:
 
 ```sh
-python test_agent.py     # the steps above, with a fake model
-python test_files.py     # every file type goes to the right reader, models stubbed
-for t in answer_parser apply_rule question_parser read_file rules split_search web_search youtube; do python -m tools.$t; done
+pytest                  # all of them, about 2 seconds
+pytest tests/tools/test_read_file.py -k excel   # one file, or tests whose name contains "excel"
 ```
 
-In fish, the loop is `for t in answer_parser apply_rule question_parser read_file rules split_search web_search youtube; python -m tools.$t; end`.
-
-Run only the sample questions that have a file, with the real model (prints `MISSING <file>` for files not in `files/`):
+The slow tests that run the real agent on small files made on the spot (a Python program, an Excel sheet, a text memo, each with a known answer) are skipped by default. They need Ollama running:
 
 ```sh
-python test_files.py live
+pytest -m live
 ```
 
 Ask your own questions, using the real model and web search:

@@ -10,6 +10,8 @@ Do not solve the question again: use only what the draft says.
 
 Question: {question}
 Draft answer: {draft}"""
+# shortcut: only these, followed by a space or the end; add more when one shows up (not "Dr", it can be "Drive")
+ABBREVIATIONS = {"St": "Saint", "Mt": "Mount", "Ft": "Fort", "Jr": "Junior", "Sr": "Senior", "Mr": "Mister"}
 
 
 def parse_answer(question: str, draft: str) -> str:
@@ -26,45 +28,7 @@ def parse_answer(question: str, draft: str) -> str:
     answer = answer.strip(' *"`').rstrip(".")
     if answer.startswith("[") and answer.endswith("]"):  # the model copied the template's brackets
         answer = answer[1:-1]
-    # shortcut: only St/St. is expanded, the small model keeps it from the source text; add more abbreviations when one shows up
-    answer = re.sub(r"\bSt\.?(?=\s)", "Saint", answer)
+    # the small model copies abbreviations from the source text, so they are written out by code
+    answer = re.sub(r"\b(" + "|".join(ABBREVIATIONS) + r")\.?(?=\s|$)", lambda m: ABBREVIATIONS[m[1]], answer)
     return answer or draft
 
-
-# Self-check without model or network: python -m tools.answer_parser
-if __name__ == "__main__":
-    from types import SimpleNamespace
-
-    def says(text):
-        return SimpleNamespace(complete=lambda _: SimpleNamespace(text=text))
-
-    for reply, expected in (
-        ("FINAL ANSWER: 391", "391"),
-        ("Thinking.\n**Final answer:** [391].\nDone", "391"),
-        ("391.", "391"),
-        ("FINAL ANSWER: 3.5", "3.5"),
-        ("FINAL ANSWER: apples, pears", "apples, pears"),
-        ("FINAL ANSWER: St. Petersburg", "Saint Petersburg"),
-        ("", "draft"),
-    ):
-        llm = says(reply)
-        assert parse_answer("q", "draft") == expected, reply
-    seen = []
-    llm = SimpleNamespace(complete=lambda p: seen.append(p) or SimpleNamespace(text="FINAL ANSWER: x"))
-    parse_answer("Answer in capitals", "draft")
-    assert "Question: Answer in capitals" in seen[0] and "Follow those first" in seen[0] and "keep only the part it asks for" in seen[0]
-
-    import json
-    import tempfile
-    from pathlib import Path
-
-    from . import debug_log
-
-    debug_log.DEBUG, debug_log.LOG = True, Path(tempfile.mkdtemp()) / "debug.jsonl"
-    parse_answer("What is the first name?", "Claus Peter Flor")
-    logged = [json.loads(line) for line in debug_log.LOG.read_text().splitlines()]
-    assert [e["kind"] for e in logged] == ["answer_parser_raw"] and logged[0]["reply"] == "FINAL ANSWER: x" and "Claus Peter Flor" in logged[0]["prompt"]
-    debug_log.DEBUG = False
-    llm = SimpleNamespace(complete=lambda _: 1 / 0)
-    assert parse_answer("q", "draft") == "draft"
-    print("OK")

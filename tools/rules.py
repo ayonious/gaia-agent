@@ -41,23 +41,3 @@ def apply_found_rules(situation: str) -> str:
     # only the newest pages, so repeated lookups cannot overflow the model's context
     return llm.complete(APPLY.format(rules="\n\n".join(memory[-PAGES:]), situation=situation)).text
 
-
-# Self-check without model or network: python -m tools.rules
-if __name__ == "__main__":
-    from types import SimpleNamespace
-
-    def extract(url, fmt):
-        if url == "blocked":
-            raise ValueError("403")
-        return {"content": f"rules from {url}"}
-
-    pages = [{"href": h} for h in ("blocked", "a", "b", "c")]
-    DDGS = lambda: SimpleNamespace(text=lambda query, max_results: pages, extract=extract)
-    llm = SimpleNamespace(complete=lambda prompt: SimpleNamespace(text=prompt))
-    assert apply_found_rules("x").startswith("No rules saved")
-    assert find_rules("zorb").startswith("Saved the rules from a, b.")
-    out = apply_found_rules("a red zorb lands")
-    assert "rules from a" in out and "rules from b" in out and "a red zorb lands" in out
-    pages = []
-    assert find_rules("zorb").startswith("No rules found")
-    print("OK")

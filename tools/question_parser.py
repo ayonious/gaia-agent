@@ -40,26 +40,3 @@ def parse_question(question: str) -> str:
     note = NOTE.search(question)
     return fix(question[:note.start()] if note else question) + (note[0] if note else "")
 
-
-# Self-check without model or network: python -m tools.question_parser
-if __name__ == "__main__":
-    from types import SimpleNamespace
-
-    def model(language, translation="How tall is the Eiffel tower in Paris today"):
-        return SimpleNamespace(complete=lambda p: SimpleNamespace(text=language if p.startswith("Which") else translation))
-
-    english = 'If you understand this sentence, write the opposite of the word "left" as the answer.'
-    for text in (english, "What is the capital of France?", "17 * 23", "Paris"):
-        assert parse_question(text) == text, text
-    assert parse_question(english[::-1]) == english
-    assert parse_question(english[::-1] + "\n(Attached file: a.png)") == english + "\n(Attached file: a.png)"
-    german = "Wie hoch ist der Eiffelturm in Paris heute"
-    llm = model("German.")
-    assert parse_question(german + "\n(Attached file: a.png)") == "How tall is the Eiffel tower in Paris today\n(Attached file: a.png)"
-    llm = model("English")  # the model says it is English: nothing is translated
-    assert parse_question(german) == german
-    llm = model("Unknown")
-    assert parse_question(german) == german
-    llm = SimpleNamespace(complete=lambda _: 1 / 0)
-    assert parse_question(german) == german
-    print("OK")
