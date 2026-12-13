@@ -25,7 +25,7 @@ An agent for the Hugging Face Agents Course final assignment. It runs on local m
 
 `BasicAgent.__call__` in `agent.py` does these steps, in this order. Steps 1, 2, 3 and 7 are plain code. Only steps 4 to 6 use the model's own judgment.
 
-1. **File note** (`app.py`, before the agent). If the task has a file, `attach` in `tools/read_file.py` downloads it into `files/` and the question gets `(Attached file: name)` added to its end. If the download fails the note says so, so the agent does not invent file names.
+1. **File note** (`app.py`, before the agent). If the task has a file, `attach` in `tools/read_file.py` downloads it into `files/<task_id>/` and the question gets `(Attached file: <task_id>/name)` added to its end. If the download fails the note says so, so the agent does not invent file names.
 2. **Question parser** (`tools/question_parser.py`). Other languages are translated to English. Nothing else is rewritten: a puzzle such as backwards text is left to the agent, which can use `apply_rule`.
 3. **Plan** (`split` in `tools/split_search.py`). A question that only needs web facts is broken into up to 4 search steps. Questions with a file or a YouTube link skip this: they go straight to the tools.
 4. **Steps**. Each step is one run of the agent with its tools (see `PROMPT` in `agent.py`), and all steps share one memory, so later steps see earlier results. With more than one step, a last run combines them.
@@ -33,7 +33,7 @@ An agent for the Hugging Face Agents Course final assignment. It runs on local m
 6. **Draft**. The last reply of the last run.
 7. **Answer parser** (`tools/answer_parser.py`). A model call cuts the draft down to the bare answer, following the question's own format instructions. Then code fixes what the small model leaves alone: only the first line is kept, and abbreviations such as `St.`, `Mt.`, `Jr.` and `Mr.` are written out (the model copies them from the source text; the list is `ABBREVIATIONS` in `tools/answer_parser.py`).
 
-Why the files matter: the course server lists attachments in `/questions` but may answer 404 when they are fetched. Then put the files in `files/` by hand. `attach` uses what is already there and only downloads what is missing.
+Why the files matter: the course server lists attachments in `/questions` but may answer 404 when they are fetched. Then put each file in `files/<task_id>/`, the task id being the file name without its extension. `attach` uses what is already there and only downloads what is missing.
 
 ## Setup
 

@@ -122,7 +122,7 @@ if __name__ == "__main__":
             debug_log.current = question
             note = attach(file)
             if not note:
-                print(f"Skipped: put {file} in the files/ folder.\n")
+                print(f"Skipped: put {file} in files/{Path(file).stem}/.\n")
                 continue
             question += note
         try:

@@ -53,13 +53,15 @@ def test_files_outside_the_folder_are_refused(files, name):
 
 
 def test_attach_names_a_file_that_is_already_there(files):
-    (files / "abc.mp3").write_bytes(b"x")
-    assert rf.attach("abc.mp3") == "\n(Attached file: abc.mp3)"
+    (files / "abc").mkdir()
+    (files / "abc" / "abc.mp3").write_bytes(b"x")
+    assert rf.attach("abc.mp3") == "\n(Attached file: abc/abc.mp3)"
 
 
 def test_attach_only_uses_the_file_name_not_a_path(files):
-    (files / "a.py").write_text("x")
-    assert rf.attach("../../a.py") == "\n(Attached file: a.py)"
+    (files / "a").mkdir()
+    (files / "a" / "a.py").write_text("x")
+    assert rf.attach("../../a.py") == "\n(Attached file: a/a.py)"
 
 
 def test_failed_download_gives_no_note_and_is_logged(files, monkeypatch):

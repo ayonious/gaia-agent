@@ -20,7 +20,8 @@ FRAMES = 4  # shortcut: a video is only sampled, so short moments can be missed
 
 def attach(name: str) -> str:
     """Returns the note that tells the agent about a task's file, or "" if the file cannot be had."""
-    path = FILES / Path(name).name
+    path = FILES / Path(name).stem / Path(name).name  # files/<task_id>/<file>, the task id being the file name without its extension
+    shown = f"{path.parent.name}/{path.name}"
     if path.exists():
         debug("attach", f"attach: {path.name} is already in {FILES} ({path.stat().st_size} bytes)", file=path.name, cached=True)
     else:
@@ -35,15 +36,15 @@ def attach(name: str) -> str:
         except requests.RequestException as e:
             debug("attach", f"attach: failed, {type(e).__name__}: {e}", file=path.name, error=f"{type(e).__name__}: {e}")
             return ""
-        FILES.mkdir(exist_ok=True)
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(reply.content)
         debug("attach", f"attach: saved {path}", file=path.name, path=str(path))
-    return f"\n(Attached file: {path.name})"
+    return f"\n(Attached file: {shown})"
 
 
 def listing() -> list[str]:
     """What is in the files folder, for the debug log."""
-    return [f"{p.name} ({p.stat().st_size} bytes)" for p in sorted(FILES.glob("*")) if p.is_file()] if FILES.exists() else []
+    return [f"{p.name} ({p.stat().st_size} bytes)" for p in sorted(FILES.rglob("*")) if p.is_file()] if FILES.exists() else []
 
 
 @functools.cache

@@ -23,9 +23,11 @@ def bot():
 @pytest.fixture
 def files(monkeypatch, tmp_path):
     monkeypatch.setattr(rf, "FILES", tmp_path.resolve())
-    (tmp_path / "calc.py").write_text("total = 0\nfor n in range(1, 5):\n    total += n * n\nprint(total)\n")
-    pd.DataFrame({"fruit": ["apple", "pear", "plum"], "kg": [4, 3, 5]}).to_excel(tmp_path / "stock.xlsx", index=False)
-    (tmp_path / "memo.txt").write_text("The meeting moved from Tuesday to Thursday. The room stays 12B.")
+    for name in ("calc", "stock", "memo"):
+        (tmp_path / name).mkdir()
+    (tmp_path / "calc" / "calc.py").write_text("total = 0\nfor n in range(1, 5):\n    total += n * n\nprint(total)\n")
+    pd.DataFrame({"fruit": ["apple", "pear", "plum"], "kg": [4, 3, 5]}).to_excel(tmp_path / "stock" / "stock.xlsx", index=False)
+    (tmp_path / "memo" / "memo.txt").write_text("The meeting moved from Tuesday to Thursday. The room stays 12B.")
 
 
 @pytest.mark.live
