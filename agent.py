@@ -11,6 +11,7 @@ from llama_index.llms.ollama import Ollama
 from tools import TOOLS, debug_log, rules
 from tools.answer_parser import parse_answer
 from tools.debug_log import debug
+from tools.definitions import apply_definitions
 from tools.question_parser import parse_question
 from tools.read_file import attach
 from tools.split_search import split
@@ -23,6 +24,9 @@ PROMPT = """Pick tools like this:
 - A YouTube link: call youtube with the link, it returns the title, the speech and descriptions of some pictures.
 - A question that needs several facts: use split_search.
 - A single fact: use web_search.
+- Counting or picking from a list or table: web_search finds the page, read_page reads all of it, apply_rule counts. Never count from a search snippet.
+- A Python file: read it with read_file, then work out what it prints, with apply_rule if it needs no imports, otherwise by reasoning through the code.
+- A tool that returns an error or no result: fix the input and call it again, or use another tool. Never answer from a guess.
 Reply with only the answer, no explanation."""
 MAX_ITERATIONS = 20  # model turns allowed per question, shared by its steps
 
@@ -102,6 +106,7 @@ class BasicAgent:
             return answer
 
         draft = self.loop.run_until_complete(ask())  # 5. and 6. the tools run inside the steps, the last reply is the draft
+        draft = apply_definitions(question, draft)  # 6b. by code: terms such as "first name" are looked up and the draft is checked against them
         # 7. always run by code, not offered as a tool: the model could skip it
         # the question as asked, so the parser sees its own instructions; the readable version too if it was changed
         answer = parse_answer(asked if asked == question else f"{asked}\n(Read as: {question})", draft)

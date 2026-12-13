@@ -10,7 +10,7 @@ MIN_WORDS = 4  # shortcut: shorter texts (a sum, a name) are left alone, there i
 NOTE = re.compile(r"\n\(Attached file: .+\)$")  # added by app.py: it must reach the agent untouched
 LANGUAGE = "Which language is the text below written in? Reply with the language name only.\n\nText: {text}"
 TRANSLATE = "Translate the text below into English. Keep names, numbers, links and quotes as they are. Write only the translation.\n\nText: {text}"
-DECODE = """The text below is not readable English. It may be scrambled, encoded or otherwise disguised. It is stored in the Python variable `text`.
+DECODE = """The text below is not readable English. Questions are sometimes garbled on purpose, or by human error. Work out what it really is before you write code: the words may be in a scattered order, the letters inside the words may be shuffled, the whole text or each word may be reversed, characters may be swapped, shifted or encoded, or it may hold typos or noise around a normal question. It is stored in the Python variable `text`.
 Write one Python expression that turns `text` into readable English. Reply with only the code.
 Attempts so far and what they gave (do not repeat them):
 {tried}

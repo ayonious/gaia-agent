@@ -26,6 +26,7 @@ def bot(monkeypatch):
     monkeypatch.setattr(agent, "parse_question", lambda question: question)
     monkeypatch.setattr(agent, "parse_answer", lambda question, draft: bot.parsed.append(draft) or bot.seen.append(question) or draft)
     monkeypatch.setattr(agent, "split", lambda _: [])
+    monkeypatch.setattr(agent, "apply_definitions", lambda question, draft: draft)
     return bot
 
 
@@ -84,3 +85,9 @@ def test_debug_mode_prints_and_logs_each_step(bot, monkeypatch, tmp_path, capsys
     logged = [json.loads(line) for line in debug_log.LOG.read_text().splitlines()]
     assert [(e["kind"], e["question"]) for e in logged if e["kind"] in ("tool_call", "answer_parser")] == [("tool_call", question), ("answer_parser", question)]
     assert [e["arguments"] for e in logged if e["kind"] == "tool_call"] == [{"query": "x"}]
+
+
+def test_the_draft_is_checked_against_definitions_before_it_is_parsed(bot, monkeypatch):
+    monkeypatch.setattr(agent, "apply_definitions", lambda question, draft: f"{draft} checked")
+    bot("q?")
+    assert bot.parsed == ["answer 1 checked"]

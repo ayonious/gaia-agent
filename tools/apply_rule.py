@@ -10,6 +10,6 @@ def apply_rule(code: str) -> str:
     try:
         done = run(code)
     except Exception as e:  # returned as text so the agent can fix its code
-        return f"Code failed: {e}"
+        return f"Code failed: {e}. Fix the code and call apply_rule again."
     return f"{done.logs}{'' if done.output is None else done.output}".strip() or "No result: end the code with the value you want."
 
