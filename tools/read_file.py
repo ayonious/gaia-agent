@@ -104,6 +104,8 @@ def _video(path: Path) -> str:
 def read_file(name: str) -> str:
     """Reads an attached file and returns what is in it: speech from audio, speech and pictures from video, text from images, Excel sheets, code and text files. Pass the file name."""
     path = (FILES / name).resolve()
+    if not path.is_file() and "/" not in name and ".." not in name:  # the model often drops the task id folder, or the extension
+        path = next((p for p in sorted(FILES.rglob("*")) if p.is_file() and name in (p.name, p.stem)), path)
     debug("read_file", f"read_file: asked for {name!r} -> {path}, exists: {path.is_file()}, files folder: {listing()}",
           requested=name, resolved=str(path), exists=path.is_file(), available=listing())
     if not path.is_relative_to(FILES):  # the model reads web pages: it must not read your other files

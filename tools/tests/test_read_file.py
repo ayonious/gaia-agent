@@ -78,3 +78,10 @@ def test_failed_download_gives_no_note_and_is_logged(files, monkeypatch):
     logged = [json.loads(line) for line in debug_log.LOG.read_text().splitlines()]
     assert [e.get("status") for e in logged] == [None, 404, None]
     assert logged[1]["body"] == '{"detail":"No file path"}' and logged[2]["error"].startswith("HTTPError")
+
+
+@pytest.mark.parametrize("asked", ["abc.mp3", "abc", "abc/abc.mp3"])
+def test_read_file_finds_the_file_in_its_task_folder(files, asked):
+    (files / "abc").mkdir()
+    (files / "abc" / "abc.mp3").write_bytes(b"x")
+    assert rf.read_file(asked) == "speech from abc.mp3"

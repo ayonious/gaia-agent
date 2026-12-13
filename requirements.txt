@@ -5,6 +5,7 @@ llama-index-llms-ollama==0.12.0
 ddgs
 smolagents
 faster-whisper
+av<19  # av 19 removed an argument faster-whisper 1.2.1 passes, so no sound could be read
 yt-dlp
 pandas
 openpyxl
