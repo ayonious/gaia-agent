@@ -17,16 +17,16 @@ hf_oauth_expiration_minutes: 480
 An agent for the Hugging Face Agents Course final assignment. It runs on local models through [Ollama](https://ollama.com), so run it on your own machine: a hosted Space cannot reach Ollama.
 
 - `agent.py`: the agent
-- `tools/`: its tools. Two always run, whatever the model decides: `question_parser.py` first (turns backwards text around and translates other languages to English) and `answer_parser.py` last (cuts the reply down to the bare answer, following any answer instructions in the original question)
+- `tools/`: its tools. Two always run, whatever the model decides: `question_parser.py` first (translates other languages to English) and `answer_parser.py` last (cuts the reply down to the bare answer, following any answer instructions in the original question)
 - `app.py`: web page that answers all course questions and submits them
-- `tests/`: the tests, see [Test the agent](#test-the-agent)
+- `tests/` and `tools/tests/`: the tests, see [Test the agent](#test-the-agent)
 
 ## How one question is answered
 
 `BasicAgent.__call__` in `agent.py` does these steps, in this order. Steps 1, 2, 3 and 7 are plain code. Only steps 4 to 6 use the model's own judgment.
 
 1. **File note** (`app.py`, before the agent). If the task has a file, `attach` in `tools/read_file.py` downloads it into `files/` and the question gets `(Attached file: name)` added to its end. If the download fails the note says so, so the agent does not invent file names.
-2. **Question parser** (`tools/question_parser.py`). Backwards text is turned around, other languages are translated to English.
+2. **Question parser** (`tools/question_parser.py`). Other languages are translated to English. Nothing else is rewritten: a puzzle such as backwards text is left to the agent, which can use `apply_rule`.
 3. **Plan** (`split` in `tools/split_search.py`). A question that only needs web facts is broken into up to 4 search steps. Questions with a file or a YouTube link skip this: they go straight to the tools.
 4. **Steps**. Each step is one run of the agent with its tools (see `PROMPT` in `agent.py`), and all steps share one memory, so later steps see earlier results. With more than one step, a last run combines them.
 5. **Tools** the model may call: `web_search`, `split_search`, `apply_rule`, `find_rules` / `apply_found_rules` (rules of a game or system), `read_file` (audio, video, images, Excel, code, text) and `youtube`.
@@ -49,11 +49,11 @@ pip install -r requirements.txt "gradio[oauth]"
 
 ## Test the agent
 
-The tests are [pytest](https://docs.pytest.org) tests in `tests/`: `tests/test_agent.py` for `agent.py`, and `tests/tools/` with one file per tool (`tests/tools/test_answer_parser.py` for `tools/answer_parser.py`, and so on). They use fake models and fake web search, so they need no Ollama and no network:
+The tests are [pytest](https://docs.pytest.org) tests, each folder with its own: `tests/` for `agent.py`, and `tools/tests/` with one file per tool (`tools/tests/test_answer_parser.py` for `tools/answer_parser.py`, and so on). They use fake models and fake web search, so they need no Ollama and no network:
 
 ```sh
 pytest                  # all of them, about 2 seconds
-pytest tests/tools/test_read_file.py -k excel   # one file, or tests whose name contains "excel"
+pytest tools/tests/test_read_file.py -k excel   # one file, or tests whose name contains "excel"
 ```
 
 The slow tests that run the real agent on small files made on the spot (a Python program, an Excel sheet, a text memo, each with a known answer) are skipped by default. They need Ollama running:

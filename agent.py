@@ -70,7 +70,7 @@ class BasicAgent:
         """Answers one question. The steps are numbered as in the README, "How one question is answered"."""
         asked = debug_log.current = question
         started = time.monotonic()
-        question = parse_question(asked)  # 2. by code: backwards text turned around, other languages translated
+        question = parse_question(asked)  # 2. by code: other languages translated
         debug("question_parser", f"question parser: {asked!r} -> {question!r}" if question != asked else None, parsed=question)
         reset_searches()
         rules.memory.clear()
